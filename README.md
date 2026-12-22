@@ -1,5 +1,7 @@
 # Delve
 
+**[Open Delve](https://delve-f.vercel.app/)** · [API health](https://delve-b.onrender.com/health) · [API readiness](https://delve-b.onrender.com/ready)
+
 Delve turns a research question and optional PDFs into a draft, a source list and a record of the drafting process. The React client uses Supabase Auth. A FastAPI service runs a LangGraph workflow and stores sessions, document embeddings and progress in Supabase.
 
 ## Repositories and deployments
@@ -13,7 +15,7 @@ The two services have separate Git histories and release independently.
 
 This repository contains both services as regular folders. You can run them together from a single clone. This snapshot includes API 1.0.3 ([backend f52e621](https://github.com/designnest411-stack/Delve_b/commit/f52e62153b12f4eba19bbdae1eaded5c0a85e305)) and the [frontend at 842bae0](https://github.com/designnest411-stack/Delve_f/commit/842bae0b1d94fb0deda7b2d0cda6aaaaf1259c3c). Production deployments follow the two service repositories above. Changes pushed here do not automatically sync to those repositories.
 
-A Gemini model change only needs a Render release. Check the deployed API version at [health](https://delve-b.onrender.com/health) and dependency readiness at [ready](https://delve-b.onrender.com/ready). A Vercel build is only needed when the client or its build settings change. Coordinate both releases if a change breaks compatibility.
+A Gemini model change only needs a Render release. A Vercel build is only needed when the client or its build settings change. Coordinate both releases if a change breaks compatibility.
 
 ## Run locally
 
