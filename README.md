@@ -13,7 +13,7 @@ The two services have separate Git histories and release independently.
 | Research API, Gemini settings and database migrations | `backend/` | [Delve_b](https://github.com/designnest411-stack/Delve_b) | Render |
 | Browser workspace and paper reader | `frontend/` | [Delve_f](https://github.com/designnest411-stack/Delve_f) | Vercel |
 
-This repository contains both services as regular folders. You can run them together from a single clone. This snapshot includes API 1.0.3 ([backend f52e621](https://github.com/designnest411-stack/Delve_b/commit/f52e62153b12f4eba19bbdae1eaded5c0a85e305)) and the [frontend at 842bae0](https://github.com/designnest411-stack/Delve_f/commit/842bae0b1d94fb0deda7b2d0cda6aaaaf1259c3c). Production deployments follow the two service repositories above. Changes pushed here do not automatically sync to those repositories.
+This repository contains both services as regular folders. You can run them together from a single clone. This snapshot includes API 1.0.4 ([backend b27e541](https://github.com/designnest411-stack/Delve_b/commit/b27e5412f2caa9d63c2da7e6668744ae9ebb4d41)) and the [frontend at 842bae0](https://github.com/designnest411-stack/Delve_f/commit/842bae0b1d94fb0deda7b2d0cda6aaaaf1259c3c). Production deployments follow the two service repositories above. Changes pushed here do not automatically sync to those repositories.
 
 A Gemini model change only needs a Render release. A Vercel build is only needed when the client or its build settings change. Coordinate both releases if a change breaks compatibility.
 
