@@ -1,5 +1,6 @@
-import { useRef, useState, type ChangeEvent, type DragEvent, type KeyboardEvent } from 'react';
-import { Check, FileText, Upload, X, Loader2, AlertCircle } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Trash2, Upload, X } from 'lucide-react';
+import { Dialog } from './Studio';
 import { api } from '../api';
 import type { UploadResponse } from '../types';
 
@@ -12,21 +13,52 @@ interface UploadedFile {
 }
 
 interface PdfUploadProps {
+  open: boolean;
+  close: () => void;
+  onBusy: (busy: boolean) => void;
   onFilesChange: (fileIds: string[]) => void;
 }
 
-export function PdfUpload({ onFilesChange }: PdfUploadProps) {
+export function PdfUpload({ open, close, onFilesChange, onBusy }: PdfUploadProps) {
   const [files, setFiles] = useState<UploadedFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const publishDoneIds = (nextFiles: UploadedFile[]) => {
-    onFilesChange(nextFiles.filter((file) => file.status === 'done').map((file) => file.file_id));
-  };
+  const [saved, setSaved] = useState<Array<{ id: string; filename: string; status: string }>>([]);
+  const [notice, setNotice] = useState('');
+  const [deleting, setDeleting] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.savedDocuments(controller.signal)
+      .then(docs => setSaved(current => [...current, ...docs.filter(doc => !current.some(d => d.id === doc.id))]))
+      .catch(() => { if (!controller.signal.aborted) setNotice('Could not load saved documents.'); });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    onFilesChange(files.filter(file => file.status === 'done').map(file => file.file_id));
+    onBusy(files.some(file => file.status === 'uploading') || !!deleting);
+  }, [files, deleting, onFilesChange, onBusy]);
+
+  async function deleteSaved(id: string) {
+    if (!window.confirm('Permanently delete this PDF and its indexed passages? Existing manuscripts keep their text.')) return;
+    setDeleting(id);
+    setNotice('');
+    try {
+      await api.deleteDocument(id);
+      setSaved(prev => prev.filter(doc => doc.id !== id));
+      setFiles(prev => prev.filter(file => file.file_id !== id));
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : 'Delete failed');
+    } finally {
+      setDeleting(null);
+    }
+  }
 
   const handleUpload = async (file: File) => {
     const placeholder: UploadedFile = {
-      file_id: `temp-${Date.now()}-${file.name}`,
+      file_id: crypto.randomUUID(),
       filename: file.name,
       chunks_stored: 0,
       status: 'uploading',
@@ -35,11 +67,11 @@ export function PdfUpload({ onFilesChange }: PdfUploadProps) {
 
     try {
       const result: UploadResponse = await api.uploadPdf(file);
+      setSaved(prev => [{ id: result.file_id, filename: result.filename, status: 'ready' }, ...prev]);
       setFiles((current) => {
         const updated = current.map((item) =>
           item.file_id === placeholder.file_id ? { ...result, status: 'done' as const } : item,
         );
-        publishDoneIds(updated);
         return updated;
       });
     } catch (err) {
@@ -55,6 +87,7 @@ export function PdfUpload({ onFilesChange }: PdfUploadProps) {
 
   const handleFiles = (fileList: FileList | null) => {
     if (!fileList) return;
+    setNotice(Array.from(fileList).some(f => !/\.pdf$/i.test(f.name)) ? 'Only PDF files can be attached.' : '');
     Array.from(fileList)
       .filter((file) => file.name.toLowerCase().endsWith('.pdf'))
       .forEach((file) => {
@@ -62,98 +95,45 @@ export function PdfUpload({ onFilesChange }: PdfUploadProps) {
       });
   };
 
-  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    setIsDragging(false);
-    handleFiles(event.dataTransfer.files);
-  };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') {
-      event.preventDefault();
-      inputRef.current?.click();
-    }
-  };
-
-  const removeFile = (fileId: string) => {
-    setFiles((current) => {
-      const updated = current.filter((file) => file.file_id !== fileId);
-      publishDoneIds(updated);
-      return updated;
-    });
-  };
-
-  return (
-    <div className="space-y-3">
-      <div
-        role="button"
-        tabIndex={0}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setIsDragging(true);
-        }}
-        onDragLeave={() => setIsDragging(false)}
-        onDrop={handleDrop}
-        onKeyDown={handleKeyDown}
-        onClick={() => inputRef.current?.click()}
-        className={`rounded-md border border-dashed p-4 text-center transition-colors cursor-pointer ${
-          isDragging
-            ? 'border-ink bg-surface-subtle'
-            : 'border-line bg-surface hover:border-line-strong'
-        }`}
-        aria-label="Upload PDF reference documents"
-      >
-        <input
-          ref={inputRef}
-          type="file"
-          accept=".pdf,application/pdf"
-          multiple
-          onChange={(event: ChangeEvent<HTMLInputElement>) => handleFiles(event.target.files)}
-          className="sr-only"
-        />
-        <Upload className="mx-auto mb-1.5 h-4 w-4 text-ink-mute" />
-        <p className="text-xs font-semibold text-ink">Drop reference PDFs here or browse to upload</p>
-        <p className="text-xs text-ink-mute mt-0.5">Uploaded papers will be synthesized and cited directly in your research manuscript</p>
+  const detach = (id: string) => setFiles(items => items.filter(f => f.file_id !== id));
+  return <>
+    {!open && files.length > 0 && <div className="attached">
+      {files.map(f => <button key={f.file_id} disabled={f.status === 'uploading'}
+        aria-label={'Remove ' + f.filename} onClick={() => detach(f.file_id)}>
+        <span>{f.filename}{f.status === 'error' && ' · Upload failed'}</span><X/>
+      </button>)}
+    </div>}
+    {open && <Dialog title="Attach PDFs" close={close}>
+      <div className="stack">
+        <input hidden type="file" ref={inputRef} multiple accept=".pdf,application/pdf"
+          onChange={e => { handleFiles(e.target.files); e.target.value = ''; }}/>
+        <button className={isDragging ? 'drop active' : 'drop'}
+          onDragOver={e => { e.preventDefault(); setIsDragging(true); }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={e => { e.preventDefault(); setIsDragging(false); handleFiles(e.dataTransfer.files); }}
+          onClick={() => inputRef.current?.click()}><Upload/>Choose or drop PDFs here</button>
+        {notice && <div role="alert">{notice}</div>}
+        {files.filter(f => f.status !== 'done').map(f =>
+          <div key={f.file_id} role="status">{f.filename} · {f.error || 'Uploading…'}
+            {f.error && <button onClick={() => detach(f.file_id)}>Dismiss</button>}
+          </div>)}
+        {!!saved.length && <div>
+          <h3>Saved PDFs</h3>
+          {saved.map(doc => {
+            const checked = files.some(f => f.file_id === doc.id);
+            return <div className="between file" key={doc.id}>
+              <label className="row"><input type="checkbox" checked={checked} disabled={doc.status !== 'ready' || !!deleting}
+                onChange={() => checked ? detach(doc.id) : setFiles(prev => [...prev, {
+                  file_id: doc.id, filename: doc.filename, status: 'done', chunks_stored: 0,
+                }])}/>{doc.filename}{doc.status !== 'ready' && ' · ' + doc.status}</label>
+              <button className="icon danger" disabled={!!deleting} onClick={() => deleteSaved(doc.id)}
+                title="Delete saved PDF" aria-label={'Delete ' + doc.filename}><Trash2/></button>
+            </div>;
+          })}
+        </div>}
+        <button className="primary" onClick={close}>Done</button>
       </div>
-
-      {files.length > 0 && (
-        <div className="space-y-1.5">
-          {files.map((file) => (
-            <div
-              key={file.file_id}
-              className="flex items-center gap-2 p-2 rounded border border-line bg-surface text-xs"
-            >
-              <FileText className="h-3.5 w-3.5 shrink-0 text-ink-mute" />
-              <span className="min-w-0 flex-1 truncate font-medium text-ink-soft">
-                {file.filename}
-              </span>
-              {file.status === 'uploading' && (
-                <span className="flex items-center gap-1 text-xs text-accent">
-                  <Loader2 size={12} className="animate-spin" /> Processing…
-                </span>
-              )}
-              {file.status === 'done' && (
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-ok">
-                  <Check size={12} /> {file.chunks_stored} passages ready
-                </span>
-              )}
-              {file.status === 'error' && (
-                <span className="flex items-center gap-1 text-[11px] text-err">
-                  <AlertCircle size={11} /> {file.error || 'Upload error'}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => removeFile(file.file_id)}
-                className="p-1 rounded text-ink-mute hover:text-err transition-colors"
-                aria-label={`Remove ${file.filename}`}
-              >
-                <X size={13} />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+    </Dialog>}
+  </>;
 }

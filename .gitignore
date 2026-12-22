@@ -14,6 +14,7 @@ dist/
 logs/
 *.log
 *.local
+/.serena/
 
 # Delve runtime stores and generated session artifacts
 backend/delve_sessions.json

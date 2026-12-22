@@ -49,7 +49,7 @@ export interface PaperResult {
   analysis?: string;
   final_draft?: string;
   gaps: ResearchGap[];
-  bibliography: Array<Record<string, string>>;
+  bibliography: Array<Record<string, unknown>>;
   debate_log: string[];
   timeline?: Array<Record<string, unknown>>;
   citation_quality?: Record<string, { source_quality: number; confidence: number }>;
@@ -94,14 +94,3 @@ export interface SessionDetail {
     updated_at: string;
   }>;
 }
-
-export interface UserQuota {
-  papers_generated: number;
-  papers_allowed: number;
-  papers_remaining: number;
-  last_paper_at: string | null;
-  has_quota: boolean;
-  unlimited?: boolean;
-}
-
-

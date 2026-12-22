@@ -1,5 +1,4 @@
 import { supabase } from './supabase';
-import type { UserQuota } from './types';
 
 export const API_BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '');
 
@@ -51,8 +50,8 @@ export const api = {
   /**
    * Get the paper result for a completed session.
    */
-  async getPaper(sessionId: string) {
-    const resp = await apiFetch(`/research/${sessionId}/paper`);
+  async getPaper(sessionId: string, signal?: AbortSignal) {
+    const resp = await apiFetch(`/research/${sessionId}/paper`, { signal });
     if (!resp.ok) throw await parseApiError(resp, 'Failed to get paper');
     return resp.json();
   },
@@ -69,14 +68,14 @@ export const api = {
   /**
    * Get session timeline feed (persisted server-side).
    */
-  async getTimeline(sessionId: string) {
-    const resp = await apiFetch(`/research/${sessionId}/timeline`);
+  async getTimeline(sessionId: string, signal?: AbortSignal) {
+    const resp = await apiFetch(`/research/${sessionId}/timeline`, { signal });
     if (!resp.ok) throw await parseApiError(resp, 'Failed to get timeline');
     return resp.json();
   },
 
-  async getSessionDetail(sessionId: string) {
-    const resp = await apiFetch(`/research/${sessionId}/detail`);
+  async getSessionDetail(sessionId: string, signal?: AbortSignal) {
+    const resp = await apiFetch(`/research/${sessionId}/detail`, { signal });
     if (!resp.ok) throw await parseApiError(resp, 'Failed to get session detail');
     return resp.json();
   },
@@ -116,8 +115,8 @@ export const api = {
   /**
    * List all sessions.
    */
-  async listSessions() {
-    const resp = await apiFetch('/research/sessions/list');
+  async listSessions(limit = 30, signal?: AbortSignal, offset = 0) {
+    const resp = await apiFetch(`/research/sessions/list?limit=${limit}&offset=${offset}`, { signal });
     if (!resp.ok) throw await parseApiError(resp, 'Failed to list sessions');
     return resp.json();
   },
@@ -125,6 +124,17 @@ export const api = {
   /**
    * Upload a PDF file.
    */
+  async savedDocuments(signal: AbortSignal) {
+    const resp = await apiFetch('/upload/documents', { signal });
+    if (!resp.ok) throw await parseApiError(resp, 'Could not load saved documents');
+    return (await resp.json()).documents as Array<{ id: string; filename: string; status: string }>;
+  },
+
+  async deleteDocument(id: string) {
+    const resp = await apiFetch(`/upload/documents/${id}`, { method: 'DELETE' });
+    if (!resp.ok) throw await parseApiError(resp, 'Could not delete document');
+  },
+
   async uploadPdf(file: File) {
     const formData = new FormData();
     formData.append('file', file);
@@ -137,18 +147,10 @@ export const api = {
     return resp.json();
   },
 
-  async createWebSocketTicket(sessionId: string) {
-    const resp = await apiFetch(`/research/${sessionId}/ws-ticket`, { method: 'POST' });
+  async createWebSocketTicket(sessionId: string, signal?: AbortSignal) {
+    const resp = await apiFetch(`/research/${sessionId}/ws-ticket`, { signal, method: 'POST' });
     if (!resp.ok) throw await parseApiError(resp, 'Could not authorize live updates');
     return resp.json() as Promise<{ ticket: string }>;
   },
 
-  /**
-   * Get user quota information.
-   */
-  async getQuota(): Promise<UserQuota> {
-    const resp = await apiFetch('/research/quota');
-    if (!resp.ok) throw await parseApiError(resp, 'Failed to fetch quota information');
-    return resp.json();
-  },
 };
